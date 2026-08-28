@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel Administrativo | SEDES La Paz</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class' }</script>
+  
+  <!-- Vue 3 & Supabase -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  
+  <!-- HTML2PDF para PDFs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  
+  <!-- SheetJS para exportación a Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+  <style>
+    [v-cloak] { display: none !important; }
+    .fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease; }
+    .fade-enter-from, .fade-leave-to { opacity: 0; }
+    body { transition: background-color 0.3s ease, color 0.3s ease; }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    .dark ::-webkit-scrollbar-thumb { background: #475569; }
+
+    /* ESTILOS DE DATATABLE ADMIN */
+    .admin-table th { background-color: #f8fafc; color: #64748b; font-weight: 800; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.05em; padding: 16px; border-bottom: 2px solid #e2e8f0; }
+    .dark .admin-table th { background-color: #0f172a; color: #94a3b8; border-bottom: 2px solid #1e293b; }
+    .admin-table td { padding: 16px; border-bottom: 1px solid #f1f5f9; color: #334155; font-size: 0.85rem; vertical-align: middle; transition: background-color 0.2s; }
+    .dark .admin-table td { border-bottom: 1px solid #1e293b; color: #cbd5e1; }
+    .admin-table tr:hover td { background-color: #f1f8ff; cursor: pointer; }
+    .dark .admin-table tr:hover td { background-color: #1e293b/80; }
+  </style>
+</head>
+<body class="font-sans antialiased text-slate-700 bg-slate-50 dark:bg-slate-900 dark:text-slate-200 min-h-screen flex flex-col">
+
+  <div id="admin-app" v-cloak class="flex-grow flex flex-col">
+
+    <!-- PANTALLA DE CARGA GLOBAL -->
+    <div v-if="isGeneratingPDF || authLoading" class="fixed inset-0 z-[99999] flex flex-col items-center justify-center bg-slate-900/90 backdrop-blur-md">
+      <svg class="animate-spin h-16 w-16 text-blue-500 mb-4" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+      <h2 class="text-2xl font-bold text-white tracking-widest">{{ authLoading ? 'Autenticando...' : 'Generando Documento...' }}</h2>
+    </div>
+
+    <!-- NAVEGACIÓN ADMINISTRATIVA -->
+    <nav class="bg-slate-900 text-white p-4 shadow-xl flex justify-between items-center z-10 relative border-b border-slate-800">
+      <div class="flex items-center space-x-3">
+        <a href="index.html" class="p-2 bg-slate-800 rounded-xl hover:bg-blue-600 transition-colors shadow-inner" title="Volver a la Web Principal">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+        </a>
+        <h1 class="font-black text-lg tracking-wider hidden md:flex items-center">
+          PANEL ADMINISTRATIVO 
+          <span class="text-blue-400 font-bold text-sm ml-3 pl-3 border-l border-slate-700">SEDES La Paz</span>
+        </h1>
+      </div>
+      <div class="flex items-center space-x-4">
+        <button @click="toggleTheme" class="text-slate-400 hover:text-amber-400 dark:hover:text-blue-400 transition p-2 rounded-lg bg-slate-800 shadow-inner">
+          <svg v-if="!isDarkMode" class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4.22 4.22a1 1 0 011.415 0l.708.708a1 1 0 01-1.414 1.414l-.708-.708a1 1 0 010-1.414zM17 10a1 1 0 011 1h1a1 1 0 110 2h-1a1 1 0 01-1-1v-1a1 1 0 011-1zM14.22 14.22a1 1 0 010 1.415l-.708.708a1 1 0 11-1.414-1.414l.708-.708a1 1 0 011.414 0zM10 17a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zm-4.22-4.22a1 1 0 010-1.415l-.708-.708a1 1 0 011.414-1.414l.708.708a1 1 0 01-1.414 1.414zM2 10a1 1 0 01-1-1V8a1 1 0 012 0v1a1 1 0 01-1 1zm4.22-4.22a1 1 0 01-1.415 0l-.708-.708a1 1 0 011.414-1.414l.708.708a1 1 0 010 1.414zM10 5a5 5 0 100 10 5 5 0 000-10z"></path></svg>
+          <svg v-else class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"></path></svg>
+        </button>
+        
+        <!-- CONTROLES POST-LOGIN -->
+        <div v-if="session" class="flex items-center space-x-2">
+          <button @click="showPwdModal = true" class="bg-blue-500/10 text-blue-400 hover:bg-blue-500 hover:text-white px-4 py-2.5 rounded-xl font-bold text-xs shadow-sm transition-all border border-blue-500/20 flex items-center tracking-wide" title="Cambiar Contraseña">
+            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
+            SEGURIDAD
+          </button>
+          <button @click="adminLogout" class="bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white px-4 py-2.5 rounded-xl font-bold text-xs shadow-sm transition-all border border-red-500/20 flex items-center tracking-wide" title="Cerrar Sesión">
+            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+            SALIR
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- PANTALLA LOGIN MEJORADA -->
+    <div v-if="!session" class="flex-grow flex items-center justify-center p-4 bg-slate-100 dark:bg-slate-900/50">
+      <div class="bg-white dark:bg-slate-800 rounded-[2rem] shadow-2xl overflow-hidden max-w-md w-full border border-slate-200 dark:border-slate-700 relative">
+        
+        <!-- Cabecera del Login -->
+        <div class="bg-gradient-to-br from-blue-600 to-indigo-800 p-8 text-white text-center relative overflow-hidden">
+          <div class="absolute -top-10 -right-10 w-32 h-32 bg-white/10 rounded-full blur-2xl"></div>
+          <div class="absolute -bottom-10 -left-10 w-32 h-32 bg-blue-400/20 rounded-full blur-2xl"></div>
+          
+          <div class="relative z-10 w-20 h-20 bg-white/20 rounded-2xl flex items-center justify-center mx-auto mb-4 backdrop-blur-md shadow-inner border border-white/30 transform rotate-3 transition-transform duration-300">
+            <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+          </div>
+          <h2 class="relative z-10 text-3xl font-black tracking-tight">Acceso Seguro</h2>
+          <p class="relative z-10 text-blue-100 text-sm mt-2 font-medium">Panel Administrativo Institucional</p>
+        </div>
+        
+        <form @submit.prevent="adminLogin" class="p-8 space-y-5">
+          <!-- Correo -->
+          <div>
+            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Usuario (Email):</label>
+            <div class="relative">
+              <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207"></path></svg>
+              </div>
+              <input v-model="adminUser" type="email" required class="pl-11 w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700/50 p-3.5 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100 dark:focus:ring-blue-900/30 transition-all text-slate-800 dark:text-white font-medium" placeholder="admin@sedes.gob.bo" />
+            </div>
+          </div>
+          
+          <!-- Contraseña con Ojo Dinámico -->
+          <div>
+            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Contraseña:</label>
+            <div class="relative">
+              <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+              </div>
+              <input v-model="adminPass" :type="showPassword ? 'text' : 'password'" required class="pl-11 pr-12 w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700/50 p-3.5 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100 dark:focus:ring-blue-900/30 transition-all text-slate-800 dark:text-white font-medium" placeholder="••••••••" />
+              
+              <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-blue-500 transition-colors cursor-pointer outline-none">
+                <svg v-if="!showPassword" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.29 3.29m0 0a9.953 9.953 0 013.83-2.12M12 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path></svg>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="loginError" class="text-red-600 dark:text-red-400 text-xs font-bold text-center bg-red-50 dark:bg-red-900/30 p-3 rounded-xl border border-red-200 dark:border-red-800">
+            {{ loginError }}
+          </div>
+          
+          <div class="pt-2 space-y-3">
+            <button type="submit" :disabled="authLoading" class="w-full px-4 py-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition-all shadow-lg hover:shadow-blue-500/40 flex justify-center items-center uppercase tracking-wide text-sm disabled:opacity-70 disabled:cursor-not-allowed">
+              Entrar al Sistema
+            </button>
+            
+            <a href="index.html" class="w-full px-4 py-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 font-bold transition-all flex justify-center items-center text-sm border border-slate-200 dark:border-slate-600 cursor-pointer">
+              <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+              Volver al Formulario Web
+            </a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- PANTALLA DASHBOARD (CRUD Y EXCEL) -->
+    <div v-else class="flex-grow p-4 md:p-8 flex flex-col space-y-6 max-w-7xl mx-auto w-full">
+      
+      <!-- TARJETAS DE ESTADÍSTICAS (KPIs) -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
+        <div class="bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-xl border border-slate-200 dark:border-slate-700 flex items-center space-x-4">
+          <div class="w-14 h-14 rounded-full bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center text-blue-600 dark:text-blue-400 shadow-inner">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          </div>
+          <div>
+            <p class="text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-wider">Trámites Filtrados</p>
+            <p class="text-3xl font-black text-slate-800 dark:text-white">{{ totalRegistros }}</p>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-xl border border-slate-200 dark:border-slate-700 flex items-center space-x-4">
+          <div class="w-14 h-14 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-inner">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+          </div>
+          <div>
+            <p class="text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-wider">Monto Total (Bs.)</p>
+            <p class="text-2xl font-black text-slate-800 dark:text-white">{{ totalMontoCalculado }}</p>
+          </div>
+        </div>
+
+        <div class="bg-gradient-to-r from-emerald-600 to-teal-700 rounded-3xl p-6 shadow-xl flex items-center justify-between text-white border border-emerald-500">
+          <div>
+            <p class="text-emerald-100 text-xs font-bold uppercase tracking-wider">Exportación General</p>
+            <p class="text-lg font-bold mt-1">Descarga de Datos</p>
+          </div>
+          <button @click="exportToExcel" class="bg-white/20 hover:bg-white/30 backdrop-blur-sm p-4 rounded-2xl transition-all shadow-inner border border-white/30 flex items-center text-white font-bold text-sm" title="Descargar Reporte en Excel">
+            <svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+            Excel
+          </button>
+        </div>
+      </div>
+
+      <!-- CONTENEDOR DE LA TABLA -->
+      <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-700 flex flex-col flex-grow">
+        
+        <!-- HEADER DATATABLES CON BARRA DE BÚSQUEDA -->
+        <div class="p-6 md:p-8 flex flex-col md:flex-row justify-between items-center border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30">
+          <div class="mb-4 md:mb-0">
+            <h2 class="text-xl font-extrabold text-slate-800 dark:text-white">Directorio de Traspasos</h2>
+            <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mt-1">Gestión Centralizada</p>
+          </div>
+          <div class="flex items-center space-x-3 w-full md:w-auto">
+            <div class="relative w-full md:w-80">
+              <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+              </div>
+              <input v-model="searchQuery" type="text" placeholder="Buscar CI o Nombre..." class="pl-11 w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 p-3 text-slate-800 dark:text-white outline-none focus:ring-4 focus:ring-blue-100 dark:focus:ring-blue-900/30 transition-all shadow-sm text-sm font-medium" />
+            </div>
+            
+            <button @click="loadAdminRecords" class="p-3 bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-600 hover:text-blue-600 transition-colors border border-slate-300 dark:border-slate-600 shadow-sm" title="Refrescar Tabla">
+               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- CUERPO DATATABLES -->
+        <div class="overflow-x-auto flex-grow bg-white dark:bg-slate-800">
+          <table class="admin-table w-full text-left">
+            <thead>
+              <tr>
+                <th>Fecha Ingreso</th>
+                <th>C.I.</th>
+                <th>Nombre Ordenante</th>
+                <th>Tipo</th>
+                <th>Monto (Bs.)</th>
+                <th class="text-center">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="adminLoading">
+                <td colspan="6" class="text-center py-16 text-slate-500 font-bold">
+                  <svg class="animate-spin h-10 w-10 mx-auto text-blue-500 mb-4" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                  Sincronizando Base de Datos...
+                </td>
+              </tr>
+              <tr v-else-if="paginatedRecords.length === 0">
+                <td colspan="6" class="text-center py-16 text-slate-500">
+                  <div class="w-16 h-16 bg-slate-100 dark:bg-slate-700 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <svg class="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
+                  </div>
+                  No hay registros disponibles.
+                </td>
+              </tr>
+              <tr v-else v-for="rec in paginatedRecords" :key="rec.doc_identidad">
+                <td class="font-medium text-slate-500">
+                  <span class="bg-slate-100 dark:bg-slate-700 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-600 text-xs shadow-sm">{{ formatFechaNormal(rec.created_at || rec.fecha_registro) }}</span>
+                </td>
+                <td class="font-black text-slate-800 dark:text-slate-200">{{ rec.doc_identidad }}</td>
+                <td class="font-semibold text-slate-700 dark:text-slate-300">{{ rec.nombre_ordenante }}</td>
+                <td>
+                  <span :class="rec.tipo_solicitud === 'HABILITACIÓN' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800'" class="px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider shadow-sm">
+                    {{ rec.tipo_solicitud }}
+                  </span>
+                </td>
+                <td class="font-black text-blue-600 dark:text-blue-400 text-base">Bs. {{ rec.monto }}</td>
+                <td class="flex justify-center space-x-2">
+                  <!-- VIEW BTN -->
+                  <button @click="openViewModal(rec)" class="bg-white hover:bg-indigo-50 border border-slate-200 text-slate-500 hover:text-indigo-600 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-400 dark:hover:text-indigo-400 p-2 rounded-xl transition-colors shadow-sm" title="Ver Detalles Completos">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                  </button>
+                  <!-- PDF BTN -->
+                  <button @click="triggerAdminDownload(rec)" class="bg-white hover:bg-blue-50 border border-slate-200 text-slate-500 hover:text-blue-600 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-400 dark:hover:text-blue-400 p-2 rounded-xl transition-colors shadow-sm" title="Descargar PDF Oficial">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                  </button>
+                  <!-- EDIT BTN -->
+                  <button @click="openEditModal(rec)" class="bg-white hover:bg-amber-50 border border-slate-200 text-slate-500 hover:text-amber-600 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-400 dark:hover:text-amber-400 p-2 rounded-xl transition-colors shadow-sm" title="Editar Registro">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                  </button>
+                  <!-- DELETE BTN -->
+                  <button @click="deleteRecord(rec.doc_identidad)" class="bg-white hover:bg-red-50 border border-slate-200 text-slate-500 hover:text-red-600 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-400 dark:hover:text-red-400 p-2 rounded-xl transition-colors shadow-sm" title="Eliminar Registro">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="p-4 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
+          <span class="text-xs text-slate-500 font-bold uppercase tracking-wider">Pág. {{ currentPage }} de {{ totalPages || 1 }}</span>
+          <div class="flex space-x-2">
+            <button @click="currentPage--" :disabled="currentPage === 1" class="px-5 py-2.5 rounded-xl bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-xs font-bold hover:bg-slate-50 disabled:opacity-50 transition-all shadow-sm">Anterior</button>
+            <button @click="currentPage++" :disabled="currentPage >= totalPages" class="px-5 py-2.5 rounded-xl bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-xs font-bold hover:bg-slate-50 disabled:opacity-50 transition-all shadow-sm">Siguiente</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- MODAL DE CAMBIO DE CONTRASEÑA (SEGURIDAD)      -->
+    <!-- ============================================== -->
+    <transition name="fade">
+      <div v-if="showPwdModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl overflow-hidden max-w-sm w-full border border-slate-100 dark:border-slate-700">
+          <div class="bg-gradient-to-r from-blue-600 to-blue-800 p-6 flex justify-between items-center shrink-0">
+            <div>
+              <h2 class="text-xl font-extrabold text-white tracking-tight flex items-center">
+                <svg class="w-6 h-6 mr-2 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                Seguridad
+              </h2>
+              <p class="text-blue-100 text-xs mt-1">Modifique su clave de acceso</p>
+            </div>
+            <button @click="showPwdModal = false" class="text-blue-200 hover:text-white bg-blue-700/50 p-2 rounded-full transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
+          </div>
+          <form @submit.prevent="changePassword" class="p-6 space-y-5">
+            <div>
+              <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Nueva Contraseña:</label>
+              <div class="relative">
+                <input v-model="pwdForm.newPass" :type="pwdStatus.showNew ? 'text' : 'password'" required minlength="6" class="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 p-3.5 pr-12 outline-none focus:ring-4 focus:ring-blue-100 transition-all text-slate-800 dark:text-white font-medium" placeholder="Mínimo 6 caracteres" />
+                <button type="button" @click="pwdStatus.showNew = !pwdStatus.showNew" class="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-blue-500 outline-none">
+                  <svg v-if="!pwdStatus.showNew" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                  <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.29 3.29m0 0a9.953 9.953 0 013.83-2.12M12 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path></svg>
+                </button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Confirmar Contraseña:</label>
+              <div class="relative">
+                <input v-model="pwdForm.confirmPass" :type="pwdStatus.showConfirm ? 'text' : 'password'" required minlength="6" class="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 p-3.5 pr-12 outline-none focus:ring-4 focus:ring-blue-100 transition-all text-slate-800 dark:text-white font-medium" placeholder="Repita la contraseña" />
+                <button type="button" @click="pwdStatus.showConfirm = !pwdStatus.showConfirm" class="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-blue-500 outline-none">
+                  <svg v-if="!pwdStatus.showConfirm" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                  <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.29 3.29m0 0a9.953 9.953 0 013.83-2.12M12 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path></svg>
+                </button>
+              </div>
+            </div>
+            
+            <div v-if="pwdStatus.error" class="text-red-600 dark:text-red-400 text-xs font-bold text-center bg-red-50 dark:bg-red-900/30 p-3 rounded-xl border border-red-200 dark:border-red-800">{{ pwdStatus.error }}</div>
+            <div v-if="pwdStatus.success" class="text-emerald-600 dark:text-emerald-400 text-xs font-bold text-center bg-emerald-50 dark:bg-emerald-900/30 p-3 rounded-xl border border-emerald-200 dark:border-emerald-800">{{ pwdStatus.success }}</div>
+            
+            <button type="submit" :disabled="pwdStatus.loading" class="w-full px-4 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition-all shadow-md flex justify-center items-center">
+              <svg v-if="pwdStatus.loading" class="animate-spin h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+              Guardar Contraseña
+            </button>
+          </form>
+        </div>
+      </div>
+    </transition>
+
+    <!-- ============================================== -->
+    <!-- MODAL DE EDICIÓN COMPLETA (EDIT)               -->
+    <!-- ============================================== -->
+    <transition name="fade">
+      <div v-if="showEditModal" class="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl overflow-hidden max-w-4xl w-full border border-slate-100 dark:border-slate-700 my-8 flex flex-col max-h-[90vh]">
+          
+          <div class="bg-amber-500 p-6 flex justify-between items-center shrink-0">
+            <div>
+              <h2 class="text-xl font-extrabold text-white tracking-tight flex items-center">
+                <svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                Editar Registro
+              </h2>
+              <p class="text-amber-100 text-sm mt-1">Actualice la información. El C.I. actúa como identificador único.</p>
+            </div>
+            <button @click="showEditModal = false" class="text-amber-100 hover:text-white bg-amber-600/50 p-2 rounded-full transition-colors"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
+          </div>
+
+          <form @submit.prevent="saveEdit" class="flex flex-col flex-grow overflow-hidden">
+            <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-5 overflow-y-auto bg-slate-50 dark:bg-slate-900">
+              
+              <div>
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Nombre Ordenante:</label>
+                <input v-model="editForm.nombre_ordenante" @input="forceUpper(editForm, 'nombre_ordenante')" class="w-full rounded-xl border border-slate-300 p-3 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white focus:ring-2 focus:ring-amber-400 outline-none" required/>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1 flex items-center">
+                  C.I. <span class="ml-2 bg-slate-200 text-slate-600 dark:bg-slate-600 dark:text-slate-300 px-2 py-0.5 rounded text-[10px]">No editable</span>
+                </label>
+                <input v-model="editForm.doc_identidad" readonly class="w-full rounded-xl border border-slate-200 p-3 bg-slate-200 dark:bg-slate-800 text-sm text-slate-500 cursor-not-allowed" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Domicilio Legal:</label>
+                <input v-model="editForm.domicilio_legal" @input="forceUpper(editForm, 'domicilio_legal')" class="w-full rounded-xl border border-slate-300 p-3 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white focus:ring-2 focus:ring-amber-400 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Teléfono:</label>
+                <input v-model="editForm.telefono" @input="forceUpper(editForm, 'telefono')" class="w-full rounded-xl border border-slate-300 p-3 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white focus:ring-2 focus:ring-amber-400 outline-none" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Cuenta Origen:</label>
+                <input v-model="editForm.cuenta_origen" class="w-full rounded-xl border border-slate-300 p-3 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white focus:ring-2 focus:ring-amber-400 outline-none" required/>
+              </div>
+              <div class="flex space-x-3">
+                <div class="w-1/2">
+                  <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Monto (Bs.):</label>
+                  <input v-model="editForm.monto" type="number" step="0.01" class="w-full rounded-xl border border-slate-300 p-3 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white focus:ring-2 focus:ring-amber-400 outline-none font-bold text-blue-600 dark:text-blue-400" required/>
+                </div>
+                <div class="w-1/2">
+                  <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Día de Cobro:</label>
+                  <input v-model="editForm.dia_mes" type="number" min="1" max="31" class="w-full rounded-xl border border-slate-300 p-3 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white focus:ring-2 focus:ring-amber-400 outline-none" required/>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Vigencia Desde:</label>
+                <select v-model="editForm.vigencia_desde" class="w-full rounded-xl border border-slate-300 p-3 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white focus:ring-2 focus:ring-amber-400 outline-none cursor-pointer" required>
+                  <option value="ENERO">ENERO</option><option value="FEBRERO">FEBRERO</option><option value="MARZO">MARZO</option><option value="ABRIL">ABRIL</option><option value="MAYO">MAYO</option><option value="JUNIO">JUNIO</option><option value="JULIO">JULIO</option><option value="AGOSTO">AGOSTO</option><option value="SEPTIEMBRE">SEPTIEMBRE</option><option value="OCTUBRE">OCTUBRE</option><option value="NOVIEMBRE">NOVIEMBRE</option><option value="DICIEMBRE">DICIEMBRE</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Vigencia Hasta:</label>
+                <select v-model="editForm.vigencia_hasta" class="w-full rounded-xl border border-slate-300 p-3 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white focus:ring-2 focus:ring-amber-400 outline-none cursor-pointer" required>
+                  <option value="ENERO">ENERO</option><option value="FEBRERO">FEBRERO</option><option value="MARZO">MARZO</option><option value="ABRIL">ABRIL</option><option value="MAYO">MAYO</option><option value="JUNIO">JUNIO</option><option value="JULIO">JULIO</option><option value="AGOSTO">AGOSTO</option><option value="SEPTIEMBRE">SEPTIEMBRE</option><option value="OCTUBRE">OCTUBRE</option><option value="NOVIEMBRE">NOVIEMBRE</option><option value="DICIEMBRE">DICIEMBRE</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Tipo de Solicitud:</label>
+                <select v-model="editForm.tipo_solicitud" class="w-full rounded-xl border border-slate-300 p-3 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white focus:ring-2 focus:ring-amber-400 outline-none cursor-pointer" required>
+                  <option value="HABILITACIÓN">HABILITACIÓN</option><option value="MODIFICACIÓN">MODIFICACIÓN</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Origen de Fondos:</label>
+                <input v-model="editForm.origen_fondos" @input="forceUpper(editForm, 'origen_fondos')" class="w-full rounded-xl border border-slate-300 p-3 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white focus:ring-2 focus:ring-amber-400 outline-none" required/>
+              </div>
+            </div>
+
+            <div class="p-5 border-t border-slate-200 dark:border-slate-700 shrink-0 bg-white dark:bg-slate-800 flex justify-end space-x-3">
+              <button type="button" @click="showEditModal = false" class="px-6 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold transition-all shadow-sm">Cancelar</button>
+              <button type="submit" :disabled="editLoading" class="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold transition-all shadow-md flex items-center">
+                <svg v-if="editLoading" class="animate-spin h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                Guardar Actualización
+              </button>
+            </div>
+          </form>
+
+        </div>
+      </div>
+    </transition>
+
+    <!-- ============================================== -->
+    <!-- MODAL DE VISTA COMPLETA DE DETALLES (VIEW)     -->
+    <!-- ============================================== -->
+    <transition name="fade">
+      <div v-if="showViewModal" class="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl overflow-hidden max-w-3xl w-full border border-slate-100 dark:border-slate-700 my-8 flex flex-col max-h-[90vh]">
+          
+          <div class="bg-gradient-to-r from-blue-600 to-indigo-700 p-6 flex justify-between items-center shrink-0">
+            <div>
+              <h2 class="text-xl font-extrabold text-white tracking-tight flex items-center">
+                <svg class="w-6 h-6 mr-2 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 21h7a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v11m0 5l4.879-4.879m0 0a3 3 0 104.243-4.242 3 3 0 00-4.243 4.242z"></path></svg>
+                Detalles Completos del Trámite
+              </h2>
+              <p class="text-blue-100 text-xs mt-1">Registrado el: {{ formatFechaNormal(selectedRecord?.fecha_registro || selectedRecord?.created_at) }}</p>
+            </div>
+            <button @click="showViewModal = false" class="text-blue-200 hover:text-white bg-blue-800/50 p-2 rounded-full transition-colors"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
+          </div>
+
+          <div class="p-6 overflow-y-auto bg-slate-50 dark:bg-slate-900 flex-grow space-y-6">
+            
+            <div class="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-200 dark:border-slate-700 shadow-sm">
+              <h4 class="text-sm font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest border-b border-slate-100 dark:border-slate-700 pb-2 mb-4 flex items-center">
+                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                1. Datos del Ordenante
+              </h4>
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div><span class="block text-[10px] font-bold text-slate-400 uppercase">Nombre Completo</span><span class="font-semibold text-slate-800 dark:text-slate-200 text-sm">{{ selectedRecord?.nombre_ordenante }}</span></div>
+                <div><span class="block text-[10px] font-bold text-slate-400 uppercase">C.I.</span><span class="font-semibold text-slate-800 dark:text-slate-200 text-sm">{{ selectedRecord?.doc_identidad }}</span></div>
+                <div><span class="block text-[10px] font-bold text-slate-400 uppercase">Teléfono</span><span class="font-semibold text-slate-800 dark:text-slate-200 text-sm">{{ selectedRecord?.telefono || 'N/A' }}</span></div>
+                <div class="md:col-span-2"><span class="block text-[10px] font-bold text-slate-400 uppercase">Domicilio Legal</span><span class="font-semibold text-slate-800 dark:text-slate-200 text-sm">{{ selectedRecord?.domicilio_legal || 'N/A' }}</span></div>
+                <div class="md:col-span-1 lg:col-span-3 bg-blue-50 dark:bg-blue-900/20 p-3 rounded-xl border border-blue-100 dark:border-blue-800/50 mt-2">
+                  <span class="block text-[10px] font-bold text-blue-500 uppercase">N° de Cuenta Origen</span>
+                  <span class="font-black text-blue-700 dark:text-blue-400 text-base tracking-wider">{{ selectedRecord?.cuenta_origen }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-200 dark:border-slate-700 shadow-sm">
+              <h4 class="text-sm font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-widest border-b border-slate-100 dark:border-slate-700 pb-2 mb-4 flex items-center">
+                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+                2. Datos del Destinatario
+              </h4>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div><span class="block text-[10px] font-bold text-slate-400 uppercase">Nombre Beneficiario</span><span class="font-semibold text-slate-800 dark:text-slate-200 text-sm">{{ selectedRecord?.nombre_beneficiario }}</span></div>
+                <div><span class="block text-[10px] font-bold text-slate-400 uppercase">N° de Cuenta Destino</span><span class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ selectedRecord?.cuenta_destino }}</span></div>
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-200 dark:border-slate-700 shadow-sm">
+              <h4 class="text-sm font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-widest border-b border-slate-100 dark:border-slate-700 pb-2 mb-4 flex items-center">
+                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08-.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                3. Detalles del Traspaso
+              </h4>
+              <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="col-span-2 md:col-span-2 bg-emerald-50 dark:bg-emerald-900/20 p-3 rounded-xl border border-emerald-100 dark:border-emerald-800/50">
+                  <span class="block text-[10px] font-bold text-emerald-600 dark:text-emerald-500 uppercase">Monto a Traspasar</span>
+                  <span class="font-black text-emerald-700 dark:text-emerald-400 text-xl">{{ selectedRecord?.monto }} <span class="text-xs font-bold text-emerald-600">{{ selectedRecord?.moneda }}</span></span>
+                </div>
+                <div class="col-span-2 md:col-span-2 bg-amber-50 dark:bg-amber-900/20 p-3 rounded-xl border border-amber-100 dark:border-amber-800/50 flex flex-col justify-center">
+                  <span class="block text-[10px] font-bold text-amber-600 dark:text-amber-500 uppercase">Tipo de Solicitud</span>
+                  <span class="font-bold text-amber-700 dark:text-amber-400 text-sm">{{ selectedRecord?.tipo_solicitud }}</span>
+                </div>
+                <div class="col-span-2 md:col-span-4"><span class="block text-[10px] font-bold text-slate-400 uppercase">Monto Literal</span><span class="font-semibold text-slate-700 dark:text-slate-300 text-xs italic">{{ selectedRecord?.monto_literal }}</span></div>
+                
+                <div class="col-span-2 md:col-span-1"><span class="block text-[10px] font-bold text-slate-400 uppercase">Desde</span><span class="font-semibold text-slate-800 dark:text-slate-200 text-sm">{{ selectedRecord?.vigencia_desde }}</span></div>
+                <div class="col-span-2 md:col-span-1"><span class="block text-[10px] font-bold text-slate-400 uppercase">Hasta</span><span class="font-semibold text-slate-800 dark:text-slate-200 text-sm">{{ selectedRecord?.vigencia_hasta }}</span></div>
+                <div class="col-span-2 md:col-span-1"><span class="block text-[10px] font-bold text-slate-400 uppercase">Periodicidad</span><span class="font-semibold text-slate-800 dark:text-slate-200 text-sm">{{ selectedRecord?.periodicidad }}</span></div>
+                <div class="col-span-2 md:col-span-1"><span class="block text-[10px] font-bold text-slate-400 uppercase">Día Cobro</span><span class="font-black text-slate-800 dark:text-slate-200 text-sm">{{ selectedRecord?.dia_mes }}</span></div>
+                
+                <div class="col-span-2"><span class="block text-[10px] font-bold text-slate-400 uppercase mt-2">Origen Fondos</span><span class="font-semibold text-slate-800 dark:text-slate-200 text-sm">{{ selectedRecord?.origen_fondos }}</span></div>
+                <div class="col-span-2"><span class="block text-[10px] font-bold text-slate-400 uppercase mt-2">Destino Fondos</span><span class="font-semibold text-slate-800 dark:text-slate-200 text-sm">{{ selectedRecord?.destino_fondos }}</span></div>
+              </div>
+            </div>
+
+          </div>
+          <div class="p-5 border-t border-slate-200 dark:border-slate-700 shrink-0 bg-white dark:bg-slate-800 flex justify-end">
+            <button @click="showViewModal = false" class="px-6 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold transition-all shadow-sm">Cerrar Detalles</button>
+          </div>
+        </div>
+      </div>
+    </transition>
+
+  </div>
+
+  <script>
+    const { createApp, reactive, ref, computed, watch, nextTick } = Vue;
+    const { createClient } = supabase;
+
+    // CREDENCIALES
+    const supabaseUrl = 'https://niuudfjpzyxgjwnheuok.supabase.co';
+    const supabaseKey = 'sb_publishable_urKD_Fd7HvY0RxWPmQisSA_KMYfEQFN';
+    const supabaseClient = createClient(supabaseUrl, supabaseKey);
+
+    createApp({
+      setup() {
+        const session = ref(null);
+        const adminUser = ref('');
+        const adminPass = ref('');
+        const showPassword = ref(false); // Toggle Password Login
+        const loginError = ref('');
+        const authLoading = ref(false);
+
+        const adminRecords = ref([]);
+        const adminLoading = ref(false);
+        const searchQuery = ref('');
+        const currentPage = ref(1);
+        const itemsPerPage = 8;
+        
+        const isGeneratingPDF = ref(false);
+        const showEditModal = ref(false);
+        const editForm = ref({});
+        const editLoading = ref(false);
+
+        const showViewModal = ref(false);
+        const selectedRecord = ref(null);
+
+        // Variables para Cambio de Contraseña (Seguridad)
+        const showPwdModal = ref(false);
+        const pwdForm = reactive({ newPass: '', confirmPass: '' });
+        const pwdStatus = reactive({ loading: false, error: '', success: '', showNew: false, showConfirm: false });
+
+        const showSuccess = ref(false);
+        const pdfData = ref(null);
+
+        const isDarkMode = ref(false);
+        const toggleTheme = () => { 
+          isDarkMode.value = !isDarkMode.value;
+          document.documentElement.classList.toggle('dark', isDarkMode.value);
+        };
+
+        const formatFechaNormal = (iso) => {
+           if (!iso) return '';
+           const f = new Date(iso);
+           return `${String(f.getDate()).padStart(2, '0')}/${String(f.getMonth() + 1).padStart(2, '0')}/${f.getFullYear()}`;
+        };
+        const getFechaObj = (fechaISO) => fechaISO ? new Date(fechaISO) : new Date();
+        const formatFechaDia = (fechaISO) => String(getFechaObj(fechaISO).getDate()).padStart(2, '0');
+        const formatFechaMes = (fechaISO) => String(getFechaObj(fechaISO).getMonth() + 1).padStart(2, '0');
+        const formatFechaAnio = (fechaISO) => getFechaObj(fechaISO).getFullYear();
+
+        // AUTH
+        supabaseClient.auth.getSession().then(({ data }) => { session.value = data.session; if (session.value) loadAdminRecords(); });
+        supabaseClient.auth.onAuthStateChange((_event, currSession) => { session.value = currSession; });
+
+        const adminLogin = async () => {
+          authLoading.value = true; loginError.value = '';
+          const { error } = await supabaseClient.auth.signInWithPassword({ email: adminUser.value, password: adminPass.value });
+          authLoading.value = false;
+          if (error) loginError.value = 'Credenciales incorrectas.';
+          else { adminUser.value = ''; adminPass.value = ''; loadAdminRecords(); }
+        };
+
+        const adminLogout = async () => { await supabaseClient.auth.signOut(); adminRecords.value = []; };
+
+        // CAMBIO DE CONTRASEÑA EN LA DB
+        const changePassword = async () => {
+          pwdStatus.error = ''; pwdStatus.success = '';
+          if(pwdForm.newPass.length < 6) { pwdStatus.error = 'La contraseña debe tener al menos 6 caracteres.'; return; }
+          if(pwdForm.newPass !== pwdForm.confirmPass) { pwdStatus.error = 'Las contraseñas no coinciden.'; return; }
+
+          pwdStatus.loading = true;
+          const { error } = await supabaseClient.auth.updateUser({ password: pwdForm.newPass });
+          pwdStatus.loading = false;
+
+          if (error) { pwdStatus.error = 'Error al actualizar: ' + error.message; } 
+          else {
+            pwdStatus.success = 'Contraseña actualizada correctamente.';
+            pwdForm.newPass = ''; pwdForm.confirmPass = '';
+            setTimeout(() => { showPwdModal.value = false; pwdStatus.success = ''; }, 2000);
+          }
+        };
+
+        // CRUD DB
+        const loadAdminRecords = async () => {
+          adminLoading.value = true;
+          const { data, error } = await supabaseClient.from('traspasos_programados').select('*');
+          if (data) {
+            adminRecords.value = data.sort((a, b) => new Date(b.fecha_registro || b.created_at || 0) - new Date(a.fecha_registro || a.created_at || 0));
+          }
+          adminLoading.value = false;
+        };
+
+        const filteredRecords = computed(() => {
+          if (!searchQuery.value) return adminRecords.value;
+          const search = searchQuery.value.toLowerCase();
+          return adminRecords.value.filter(r => 
+            (r.nombre_ordenante && r.nombre_ordenante.toLowerCase().includes(search)) ||
+            (r.doc_identidad && r.doc_identidad.toLowerCase().includes(search)) ||
+            (r.cuenta_origen && r.cuenta_origen.toLowerCase().includes(search))
+          );
+        });
+
+        const totalRegistros = computed(() => filteredRecords.value.length);
+        const totalMontoCalculado = computed(() => {
+          const total = filteredRecords.value.reduce((acc, rec) => acc + (parseFloat(rec.monto) || 0), 0);
+          return total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        });
+
+        const totalPages = computed(() => Math.ceil(filteredRecords.value.length / itemsPerPage));
+        const paginatedRecords = computed(() => {
+          const start = (currentPage.value - 1) * itemsPerPage;
+          return filteredRecords.value.slice(start, start + itemsPerPage);
+        });
+
+        const deleteRecord = async (docId) => {
+          if(confirm(`ATENCIÓN: ¿Desea eliminar el registro C.I. ${docId}? Esta acción no se puede deshacer.`)) {
+            const { error } = await supabaseClient.from('traspasos_programados').delete().eq('doc_identidad', docId);
+            if(error) alert('Error: ' + error.message);
+            else loadAdminRecords();
+          }
+        };
+
+        const exportToExcel = () => {
+          if (filteredRecords.value.length === 0) { alert('No hay datos disponibles para exportar.'); return; }
+          const exportData = filteredRecords.value.map(rec => ({
+            'FECHA INGRESO': formatFechaNormal(rec.created_at || rec.fecha_registro),
+            'DOC IDENTIDAD': rec.doc_identidad,
+            'NOMBRE ORDENANTE': rec.nombre_ordenante,
+            'DOMICILIO': rec.domicilio_legal || 'N/A',
+            'TELÉFONO': rec.telefono || 'N/A',
+            'CUENTA ORIGEN': rec.cuenta_origen,
+            'BENEFICIARIO': rec.nombre_beneficiario,
+            'CUENTA DESTINO': rec.cuenta_destino,
+            'MONTO': rec.monto,
+            'MONEDA': rec.moneda,
+            'VIGENCIA DESDE': rec.vigencia_desde,
+            'VIGENCIA HASTA': rec.vigencia_hasta,
+            'PERIODICIDAD': rec.periodicidad,
+            'DIA COBRO': rec.dia_mes,
+            'TIPO SOLICITUD': rec.tipo_solicitud,
+            'ORIGEN FONDOS': rec.origen_fondos,
+            'DESTINO FONDOS': rec.destino_fondos
+          }));
+          const ws = XLSX.utils.json_to_sheet(exportData);
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, "Base_Datos_Traspasos");
+          XLSX.writeFile(wb, "Reporte_General_SEDES.xlsx");
+        };
+
+        const forceUpper = (obj, field) => { if (obj[field] && typeof obj[field] === 'string') obj[field] = obj[field].toUpperCase(); };
+        const openViewModal = (record) => { selectedRecord.value = record; showViewModal.value = true; };
+        const openEditModal = (record) => { editForm.value = JSON.parse(JSON.stringify(record)); showEditModal.value = true; };
+
+        const saveEdit = async () => {
+          editLoading.value = true;
+          const { doc_identidad, created_at, id, ...updateData } = editForm.value;
+          const { error } = await supabaseClient.from('traspasos_programados').update(updateData).eq('doc_identidad', doc_identidad);
+          editLoading.value = false;
+          if(error) alert('Error: ' + error.message);
+          else { showEditModal.value = false; loadAdminRecords(); }
+        };
+
+        const getPdfHtmlString = (data) => {
+          const dia = formatFechaDia(data.fecha_registro || data.created_at);
+          const mes = formatFechaMes(data.fecha_registro || data.created_at);
+          const anio = formatFechaAnio(data.fecha_registro || data.created_at);
+          const chkHab = data.tipo_solicitud === 'HABILITACIÓN' ? 'X' : '&nbsp;&nbsp;';
+          const chkMod = data.tipo_solicitud === 'MODIFICACIÓN' ? 'X' : '&nbsp;&nbsp;';
+
+          return `
+            <div style="width: 740px; padding: 25px; box-sizing: border-box; background: white; color: black; font-family: Arial, sans-serif; margin: 0 auto;">
+              <h2 style="font-size: 16px; font-weight: bold; text-align: center; width: 100%; margin-top: 0; margin-bottom: 25px; text-transform: uppercase;">
+                Formulario de Solicitud de Habilitación o Modificación de Traspasos Programados
+              </h2>
+              <table style="width: 100%; border: none; margin-bottom: 20px;">
+                <tr>
+                  <td style="width: 60%; border: none;"></td>
+                  <td style="width: 40%; border: none; text-align: right; font-size: 11px;">
+                    Fecha de Solicitud: &nbsp;&nbsp;
+                    <span style="display: inline-block; border-bottom: 1px solid #000; width: 25px; text-align: center;">${dia}</span> /
+                    <span style="display: inline-block; border-bottom: 1px solid #000; width: 25px; text-align: center;">${mes}</span> /
+                    <span style="display: inline-block; border-bottom: 1px solid #000; width: 35px; text-align: center;">${anio}</span>
+                  </td>
+                </tr>
+              </table>
+              <p style="font-size: 11px; margin-bottom: 15px; text-align: justify; line-height: 1.4;">
+                El presente formulario tiene como objetivo programar traspasos de una cuenta a otra. Complete todos los campos solicitados; no debe contener enmendaduras, tachaduras o borrones.
+              </p>
+              <table style="width: 100%; border-collapse: collapse; table-layout: fixed; border: 2px solid black; margin-bottom: 12px; font-size: 11px; line-height: 1.3;">
+                <colgroup><col style="width: 20%;"><col style="width: 45%;"><col style="width: 15%;"><col style="width: 20%;"></colgroup>
+                <tr><td colspan="4" style="background-color: #b3cce6; font-weight: bold; border: 1px solid black; padding: 6px 8px;">DATOS DEL ORDENANTE</td></tr>
+                <tr>
+                  <td style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Nombre<br>Ordenante:</td>
+                  <td style="border: 1px solid black; padding: 6px 8px; word-wrap: break-word;">${data.nombre_ordenante}</td>
+                  <td style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Doc. De Identidad:</td>
+                  <td style="border: 1px solid black; padding: 6px 8px;">${data.doc_identidad}</td>
+                </tr>
+                <tr>
+                  <td style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Domicilio Legal:</td>
+                  <td style="border: 1px solid black; padding: 6px 8px; word-wrap: break-word;">${data.domicilio_legal || ''}</td>
+                  <td style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Teléfono:</td>
+                  <td style="border: 1px solid black; padding: 6px 8px;">${data.telefono || ''}</td>
+                </tr>
+                <tr>
+                  <td style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">N° de Cuenta<br>Origen:</td>
+                  <td colspan="3" style="border: 1px solid black; padding: 6px 8px;">${data.cuenta_origen}</td>
+                </tr>
+              </table>
+
+              <table style="width: 100%; border-collapse: collapse; table-layout: fixed; border: 2px solid black; margin-bottom: 12px; font-size: 11px; line-height: 1.3;">
+                <colgroup><col style="width: 20%;"><col style="width: 80%;"></colgroup>
+                <tr><td colspan="2" style="background-color: #b3cce6; font-weight: bold; border: 1px solid black; padding: 6px 8px;">DATOS DEL DESTINATARIO</td></tr>
+                <tr>
+                  <td style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Nombre<br>Beneficiario:</td>
+                  <td style="text-align: center; border: 1px solid black; padding: 6px 8px;">${data.nombre_beneficiario}</td>
+                </tr>
+                <tr>
+                  <td style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">N° de Cuenta<br>Destino:</td>
+                  <td style="text-align: center; border: 1px solid black; padding: 6px 8px;">${data.cuenta_destino}</td>
+                </tr>
+              </table>
+
+              <table style="width: 100%; border-collapse: collapse; table-layout: fixed; border: 2px solid black; margin-bottom: 12px; font-size: 11px; line-height: 1.3;">
+                <colgroup>
+                  <col style="width: 16%;"><col style="width: 9%;"><col style="width: 13%;"><col style="width: 12%;">
+                  <col style="width: 12%;"><col style="width: 14%;"><col style="width: 5%;"><col style="width: 14%;"><col style="width: 5%;">
+                </colgroup>
+                <tr><td colspan="9" style="background-color: #b3cce6; font-weight: bold; border: 1px solid black; padding: 6px 8px;">DATOS DEL TRASPASO PROGRAMADO</td></tr>
+                <tr>
+                  <td colspan="2" style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Monto:</td>
+                  <td colspan="2" style="text-align: center; border: 1px solid black; padding: 6px 8px;">${data.monto}</td>
+                  <td colspan="2" style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Moneda:</td>
+                  <td colspan="3" style="text-align: center; border: 1px solid black; padding: 6px 8px;">${data.moneda}</td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Monto literal:</td>
+                  <td colspan="7" style="border: 1px solid black; padding: 6px 8px; word-wrap: break-word;">${data.monto_literal}</td>
+                </tr>
+                <tr>
+                  <td rowspan="2" style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Vigencia del<br>Servicio:</td>
+                  <td colspan="1" style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Desde:</td>
+                  <td colspan="1" style="border: 1px solid black; padding: 6px 8px;">${data.vigencia_desde}</td>
+                  <td colspan="1" style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Periodicidad:</td>
+                  <td colspan="1" style="border: 1px solid black; padding: 6px 8px;">${data.periodicidad || ''}</td>
+                  <td colspan="4" style="background-color: #d9e6f2; text-align: center; border: 1px solid black; padding: 6px 8px;">Tipo de Solicitud</td>
+                </tr>
+                <tr>
+                  <td colspan="1" style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Hasta:</td>
+                  <td colspan="1" style="border: 1px solid black; padding: 6px 8px;">${data.vigencia_hasta}</td>
+                  <td colspan="1" style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Dia de Mes:</td>
+                  <td colspan="1" style="border: 1px solid black; padding: 6px 8px;">${data.dia_mes || ''}</td>
+                  <td colspan="1" style="background-color: #d9e6f2; text-align: center; border: 1px solid black; padding: 6px 8px;">Habilitación</td>
+                  <td colspan="1" style="text-align: center; border: 1px solid black; padding: 6px 8px;">${chkHab}</td>
+                  <td colspan="1" style="background-color: #d9e6f2; text-align: center; border: 1px solid black; padding: 6px 8px;">Modificación</td>
+                  <td colspan="1" style="text-align: center; border: 1px solid black; padding: 6px 8px;">${chkMod}</td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Origen de los<br>Fondos:</td>
+                  <td colspan="7" style="border: 1px solid black; padding: 6px 8px; word-wrap: break-word;">${data.origen_fondos || ''}</td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="background-color: #d9e6f2; border: 1px solid black; padding: 6px 8px;">Destino de los<br>fondos:</td>
+                  <td colspan="7" style="border: 1px solid black; padding: 6px 8px; word-wrap: break-word;">${data.destino_fondos}</td>
+                </tr>
+              </table>
+              <p style="font-size: 11px; margin-top: 15px; margin-bottom: 10px;">Así mismo comprendo y entiendo las características del producto:</p>
+              <ul style="font-size: 11px; padding-left: 20px; line-height: 1.4; margin-bottom: 15px;">
+                <li style="margin-bottom: 4px;">Si la cuenta de origen presentará un estado de bloqueo, clausura o inactividad, la transacción no se efectuará en la fecha programada que corresponda.</li>
+                <li style="margin-bottom: 4px;">En caso de que la moneda de la transacción se diferente a la moneda de la cuenta a abonar, se aplicará el tipo de cambio vigente (cuando corresponda).</li>
+                <li style="margin-bottom: 4px;">Es responsabilidad exclusiva del solicitante suspender el servicio, por lo cual entiendo que, para suspender el servicio, debo presentar el formulario de suspensión del servicio de forma escrita y oportuna (48 horas antes de la siguiente fecha de aplicación), desligando al Banco de toda responsabilidad en caso de aplicación de un traspaso ante incumplimiento del Titular.</li>
+                <li>Cualquier reclamo o consulta derivado de la aplicación de los traspasos, debe canalizarse directamente con el Beneficiario.</li>
+              </ul>
+              <p style="font-size: 11px; margin-bottom: 30px;">Para lo cual adjunto fotocopia de mi documento de identidad.</p>
+              <table style="width: 100%; border-collapse: collapse; border: 2px solid black; table-layout: fixed; margin-top: 25px;">
+                <colgroup><col style="width: 20%;"><col style="width: 30%;"><col style="width: 25%;"><col style="width: 25%;"></colgroup>
+                <tr>
+                  <td style="background-color: #b3cce6; border: 1px solid black; padding: 10px; height: 90px; vertical-align: bottom; font-size: 11px;">Firma Titular de<br>Cuenta</td>
+                  <td style="border: 1px solid black; background: white;"></td>
+                  <td style="background-color: #b3cce6; border: 1px solid black; padding: 10px; vertical-align: bottom; font-size: 11px;">Firma y Sello del Funcionario<br>Responsable de Atención</td>
+                  <td style="border: 1px solid black; background: white;"></td>
+                </tr>
+              </table>
+            </div>
+          `;
+        };
+
+        const triggerAdminDownload = (record) => {
+          pdfData.value = record;
+          isGeneratingPDF.value = true;
+          setTimeout(downloadPDFLogic, 100); 
+        };
+
+        const downloadPDFLogic = async () => {
+          const htmlContent = getPdfHtmlString(pdfData.value);
+          
+          const opt = {
+            margin:       [15, 10, 15, 10], 
+            filename:     `Traspaso_${pdfData.value.doc_identidad}.pdf`,
+            image:        { type: 'jpeg', quality: 1 },
+            html2canvas:  { scale: 2, useCORS: true }, 
+            jsPDF:        { unit: 'mm', format: 'legal', orientation: 'portrait' }
+          };
+          
+          await html2pdf().set(opt).from(htmlContent).save();
+          isGeneratingPDF.value = false;
+        };
+
+        return {
+          session, adminUser, adminPass, showPassword, loginError, authLoading,
+          adminRecords, adminLoading, searchQuery, currentPage, itemsPerPage, 
+          totalPages, paginatedRecords, totalRegistros, totalMontoCalculado,
+          isGeneratingPDF, showEditModal, editForm, editLoading, showViewModal, selectedRecord,
+          showPwdModal, pwdForm, pwdStatus, changePassword,
+          pdfData, showSuccess,
+          isDarkMode, toggleTheme, formatFechaNormal, forceUpper, formatFechaDia, formatFechaMes, formatFechaAnio,
+          adminLogin, adminLogout, loadAdminRecords, deleteRecord, openEditModal, saveEdit, exportToExcel, 
+          triggerAdminDownload, openViewModal
+        };
+      }
+    }).mount('#admin-app');
+  </script>
+</body>
+</html>
